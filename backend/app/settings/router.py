@@ -16,10 +16,15 @@ class SettingsOut(BaseModel):
     download_dir: str
     telegram_api_id: int | None
     telegram_api_hash_set: bool
+    jellyfin_public_url: str | None
 
 
 class StorageIn(BaseModel):
     download_dir: str = Field(min_length=1, max_length=255)
+
+
+class JellyfinIn(BaseModel):
+    url: str = Field(default="", max_length=255)  # empty = fall back to JELLYFIN_PUBLIC_URL in .env
 
 
 class TelegramCredsIn(BaseModel):
@@ -35,6 +40,7 @@ async def get_settings(db: AsyncSession = Depends(get_db)):
         download_dir=await service.download_dir(db),
         telegram_api_id=creds[0] if creds else None,
         telegram_api_hash_set=creds is not None,
+        jellyfin_public_url=await service.jellyfin_public_url(db),
     )
 
 
@@ -47,6 +53,15 @@ async def update_storage(body: StorageIn, db: AsyncSession = Depends(get_db)):
         raise HTTPException(400, str(e))
     relative = str(path.relative_to(service.resolve_in_media_root("")))
     await service.set_value(db, service.DOWNLOAD_DIR, relative)
+    await db.commit()
+
+
+@router.put("/jellyfin", status_code=204, dependencies=[Depends(admin_user)])
+async def update_jellyfin(body: JellyfinIn, db: AsyncSession = Depends(get_db)):
+    url = body.url.strip().rstrip("/")
+    if url and not url.startswith(("http://", "https://")):
+        raise HTTPException(400, "URL must start with http:// or https://")
+    await service.set_value(db, service.JELLYFIN_PUBLIC_URL, url or None)
     await db.commit()
 
 

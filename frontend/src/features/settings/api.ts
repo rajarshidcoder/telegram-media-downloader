@@ -28,6 +28,9 @@ export const useDeletePassword = () =>
 export const useUpdateStorage = () =>
   useApiMutation((download_dir: string) => api('/settings/storage', { method: 'PUT', body: { download_dir } }), [['settings']])
 
+export const useUpdateJellyfin = () =>
+  useApiMutation((url: string) => api('/settings/jellyfin', { method: 'PUT', body: { url } }), [['settings']])
+
 export const useUpdateTelegramCreds = () =>
   useApiMutation(
     (body: { api_id: number; api_hash: string }) => api('/settings/telegram', { method: 'PUT', body }),

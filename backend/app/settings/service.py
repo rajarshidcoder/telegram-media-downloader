@@ -9,6 +9,7 @@ DOWNLOAD_DIR = "download_dir"
 TG_API_ID = "telegram_api_id"
 TG_API_HASH = "telegram_api_hash"
 TG_SESSION = "telegram_session"
+JELLYFIN_PUBLIC_URL = "jellyfin_public_url"
 
 
 async def get_value(db: AsyncSession, key: str) -> str | None:
@@ -29,6 +30,10 @@ async def set_value(db: AsyncSession, key: str, value: str | None) -> None:
 
 async def download_dir(db: AsyncSession) -> str:
     return await get_value(db, DOWNLOAD_DIR) or get_config().default_download_dir
+
+
+async def jellyfin_public_url(db: AsyncSession) -> str | None:
+    return await get_value(db, JELLYFIN_PUBLIC_URL) or get_config().jellyfin_public_url
 
 
 async def telegram_credentials(db: AsyncSession) -> tuple[int, str] | None:

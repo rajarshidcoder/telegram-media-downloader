@@ -5,7 +5,7 @@ Password-protected dashboard to browse media in selected Telegram chats and down
 ```
 browser → web (nginx + React) → api (FastAPI + Telethon + download worker) → postgres
                                       ↓ writes
-                       MEDIA_HOST_DIR (host folder) ← jellyfin (read-only)
+                       MEDIA_HOST_DIR (host folder) ← jellyfin (streams + can delete)
 ```
 
 | Path | What |

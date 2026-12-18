@@ -58,6 +58,7 @@ export interface AppSettings {
   download_dir: string
   telegram_api_id: number | null
   telegram_api_hash_set: boolean
+  jellyfin_public_url: string | null
 }
 
 export interface TelegramStatus {

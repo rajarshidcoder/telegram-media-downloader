@@ -46,7 +46,7 @@ services:
     volumes:
       - jellyfin-config:/config
       - jellyfin-cache:/cache
-      - ${MEDIA_HOST_DIR}:/media:ro
+      - ${MEDIA_HOST_DIR}:/media   # writable so items can be deleted from Jellyfin
 
 volumes:
   pgdata:

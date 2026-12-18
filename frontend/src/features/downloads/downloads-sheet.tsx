@@ -34,9 +34,9 @@ export function DownloadsSheet() {
   return (
     <Sheet>
       <SheetTrigger asChild>
-        <Button variant="outline" className="relative">
-          <DownloadIcon data-icon="inline-start" /> Downloads
-          {active.length > 0 && <Badge className="ml-1 h-5 min-w-5 px-1">{active.length}</Badge>}
+        <Button variant="outline" className="relative" aria-label="Downloads">
+          <DownloadIcon data-icon="inline-start" /> <span className="hidden sm:inline">Downloads</span>
+          {active.length > 0 && <Badge className="h-5 min-w-5 px-1 sm:ml-1">{active.length}</Badge>}
         </Button>
       </SheetTrigger>
       <SheetContent className="w-full gap-0 sm:max-w-md">
@@ -49,10 +49,10 @@ export function DownloadsSheet() {
             <TabsTrigger value="active">In progress ({active.length})</TabsTrigger>
             <TabsTrigger value="history">History</TabsTrigger>
           </TabsList>
-          <TabsContent value="active" className="min-h-0">
+          <TabsContent value="active" className="min-h-0 flex-1">
             <DownloadList items={active} empty="Nothing downloading" />
           </TabsContent>
-          <TabsContent value="history" className="min-h-0">
+          <TabsContent value="history" className="min-h-0 flex-1">
             <HistoryList />
           </TabsContent>
         </Tabs>
@@ -71,7 +71,7 @@ function DownloadList({ items, empty }: { items: Download[]; empty: string }) {
   if (!items.length) return <EmptyState icon={Inbox} title={empty} />
   return (
     <ScrollArea className="h-full">
-      <ul className="grid gap-2 pr-3">
+      <ul className="grid gap-2">
         {items.map((d) => (
           <DownloadRow key={d.id} download={d} />
         ))}
@@ -83,13 +83,13 @@ function DownloadList({ items, empty }: { items: Download[]; empty: string }) {
 function DownloadRow({ download: d }: { download: Download }) {
   const cancel = useCancelDownload()
   const retry = useStartDownload()
-  const percent = d.size ? Math.round((d.downloaded_bytes / d.size) * 100) : 0
+  const percent = d.size ? Math.min(100, Math.round((d.downloaded_bytes / d.size) * 100)) : 0
 
   return (
-    <li className="grid gap-2 rounded-lg border p-3">
-      <div className="flex items-start gap-2">
+    <li className="grid gap-3 rounded-lg border p-3">
+      <div className="flex min-w-0 items-start gap-3">
         <KindIcon kind={d.kind} className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
-        <div className="min-w-0 flex-1">
+        <div className="grid min-w-0 flex-1 gap-0.5">
           <p className="truncate text-sm font-medium" title={d.file_name}>
             {d.file_name}
           </p>
@@ -97,28 +97,37 @@ function DownloadRow({ download: d }: { download: Download }) {
             {d.chat_title} · {formatBytes(d.size)} · {formatDate(d.finished_at ?? d.created_at)}
           </p>
         </div>
-        <Badge variant={STATUS_VARIANT[d.status]} className="capitalize">
-          {d.status}
-        </Badge>
-        {isActive(d) ? (
-          <Button variant="ghost" size="icon-xs" aria-label="Cancel" onClick={() => cancel.mutate(d.id)}>
-            <X />
-          </Button>
-        ) : d.status !== 'done' ? (
-          <Button variant="ghost" size="icon-xs" aria-label="Retry" onClick={() => retry.mutate(d)}>
-            <RotateCw />
-          </Button>
-        ) : null}
+        <div className="flex shrink-0 items-center gap-1">
+          <Badge variant={STATUS_VARIANT[d.status]} className="capitalize">
+            {d.status}
+          </Badge>
+          {isActive(d) ? (
+            <Button variant="ghost" size="icon-xs" aria-label="Cancel" onClick={() => cancel.mutate(d.id)}>
+              <X />
+            </Button>
+          ) : d.status !== 'done' ? (
+            <Button variant="ghost" size="icon-xs" aria-label="Retry" onClick={() => retry.mutate(d)}>
+              <RotateCw />
+            </Button>
+          ) : null}
+        </div>
       </div>
       {d.status === 'downloading' && (
-        <div className="grid gap-1">
-          <Progress value={percent} />
-          <p className="text-xs text-muted-foreground">
-            {formatBytes(d.downloaded_bytes)} of {formatBytes(d.size)} · {percent}%
-          </p>
+        <div className="grid gap-1.5">
+          <Progress value={percent} className="h-1.5" />
+          <div className="flex justify-between text-xs text-muted-foreground tabular-nums">
+            <span>
+              {formatBytes(d.downloaded_bytes)} of {formatBytes(d.size)}
+            </span>
+            <span>{percent}%</span>
+          </div>
         </div>
       )}
-      {d.status === 'done' && d.path && <p className="truncate text-xs text-muted-foreground" title={d.path}>{d.path}</p>}
+      {d.status === 'done' && d.path && (
+        <p className="truncate text-xs text-muted-foreground" title={d.path}>
+          {d.path}
+        </p>
+      )}
       {d.error && (
         <p className={isActive(d) ? 'text-xs text-amber-400' : 'text-xs text-destructive'}>{d.error}</p>
       )}

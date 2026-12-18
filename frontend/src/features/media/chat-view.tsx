@@ -64,7 +64,7 @@ function ChatView({ chatId }: { chatId: number }) {
       <PageHeader title={chat?.title ?? 'Chat'} description={searching ? `Results for “${query}”` : 'Recent media'} />
 
       <form onSubmit={submit} className="flex flex-wrap gap-2">
-        <div className="relative min-w-60 flex-1">
+        <div className="relative w-full sm:w-auto sm:min-w-60 sm:flex-1">
           <Search className="absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
           <Input
             placeholder="Search file names and captions, e.g. doom"
@@ -80,7 +80,7 @@ function ChatView({ chatId }: { chatId: number }) {
             resetPaging()
           }}
         >
-          <SelectTrigger className="w-36 capitalize">
+          <SelectTrigger className="flex-1 capitalize sm:w-36 sm:flex-none">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>

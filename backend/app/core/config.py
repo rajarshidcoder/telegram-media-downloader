@@ -21,7 +21,8 @@ class Config(BaseSettings):
     session_days: int = 30
     cookie_secure: bool = False
 
-    jellyfin_url: str = "http://jellyfin:8096"
+    jellyfin_url: str = "http://jellyfin:8096"  # internal, for library refresh
+    jellyfin_public_url: str | None = None  # browser link when the app is opened via a domain
     jellyfin_api_key: str | None = None
 
 

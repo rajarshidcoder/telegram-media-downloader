@@ -5,7 +5,7 @@ import { MediaCard } from '@/components/shared/media-card'
 import { Skeleton } from '@/components/ui/skeleton'
 import type { MediaItem } from '@/lib/types'
 
-const GRID = 'grid grid-cols-[repeat(auto-fill,minmax(200px,1fr))] gap-4'
+const GRID = 'grid grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-3 sm:grid-cols-[repeat(auto-fill,minmax(200px,1fr))] sm:gap-4'
 
 export function MediaGrid({
   items,
