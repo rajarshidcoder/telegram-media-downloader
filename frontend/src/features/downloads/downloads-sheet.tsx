@@ -1,0 +1,113 @@
+import { Download as DownloadIcon, Inbox, RotateCw, X } from 'lucide-react'
+
+import { EmptyState } from '@/components/shared/empty-state'
+import { KindIcon } from '@/components/shared/kind-icon'
+import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
+import { Progress } from '@/components/ui/progress'
+import { ScrollArea } from '@/components/ui/scroll-area'
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger } from '@/components/ui/sheet'
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { isActive, useCancelDownload, useDownloads, useStartDownload } from '@/features/downloads/api'
+import { formatBytes, formatDate } from '@/lib/format'
+import type { Download } from '@/lib/types'
+
+const STATUS_VARIANT = {
+  queued: 'outline',
+  downloading: 'secondary',
+  done: 'default',
+  failed: 'destructive',
+  cancelled: 'outline',
+} as const
+
+export function DownloadsSheet() {
+  const { data = [] } = useDownloads()
+  const active = data.filter(isActive)
+  const history = data.filter((d) => !isActive(d))
+
+  return (
+    <Sheet>
+      <SheetTrigger asChild>
+        <Button variant="outline" className="relative">
+          <DownloadIcon data-icon="inline-start" /> Downloads
+          {active.length > 0 && <Badge className="ml-1 h-5 min-w-5 px-1">{active.length}</Badge>}
+        </Button>
+      </SheetTrigger>
+      <SheetContent className="w-full gap-0 sm:max-w-md">
+        <SheetHeader>
+          <SheetTitle>Downloads</SheetTitle>
+          <SheetDescription>Files are saved on the server and appear in Jellyfin.</SheetDescription>
+        </SheetHeader>
+        <Tabs defaultValue="active" className="min-h-0 flex-1 px-4 pb-4">
+          <TabsList className="w-full">
+            <TabsTrigger value="active">In progress ({active.length})</TabsTrigger>
+            <TabsTrigger value="history">History ({history.length})</TabsTrigger>
+          </TabsList>
+          <TabsContent value="active" className="min-h-0">
+            <DownloadList items={active} empty="Nothing downloading" />
+          </TabsContent>
+          <TabsContent value="history" className="min-h-0">
+            <DownloadList items={history} empty="No past downloads" />
+          </TabsContent>
+        </Tabs>
+      </SheetContent>
+    </Sheet>
+  )
+}
+
+function DownloadList({ items, empty }: { items: Download[]; empty: string }) {
+  if (!items.length) return <EmptyState icon={Inbox} title={empty} />
+  return (
+    <ScrollArea className="h-full">
+      <ul className="grid gap-2 pr-3">
+        {items.map((d) => (
+          <DownloadRow key={d.id} download={d} />
+        ))}
+      </ul>
+    </ScrollArea>
+  )
+}
+
+function DownloadRow({ download: d }: { download: Download }) {
+  const cancel = useCancelDownload()
+  const retry = useStartDownload()
+  const percent = d.size ? Math.round((d.downloaded_bytes / d.size) * 100) : 0
+
+  return (
+    <li className="grid gap-2 rounded-lg border p-3">
+      <div className="flex items-start gap-2">
+        <KindIcon kind={d.kind} className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
+        <div className="min-w-0 flex-1">
+          <p className="truncate text-sm font-medium" title={d.file_name}>
+            {d.file_name}
+          </p>
+          <p className="truncate text-xs text-muted-foreground">
+            {d.chat_title} · {formatBytes(d.size)} · {formatDate(d.finished_at ?? d.created_at)}
+          </p>
+        </div>
+        <Badge variant={STATUS_VARIANT[d.status]} className="capitalize">
+          {d.status}
+        </Badge>
+        {isActive(d) ? (
+          <Button variant="ghost" size="icon-xs" aria-label="Cancel" onClick={() => cancel.mutate(d.id)}>
+            <X />
+          </Button>
+        ) : d.status !== 'done' ? (
+          <Button variant="ghost" size="icon-xs" aria-label="Retry" onClick={() => retry.mutate(d)}>
+            <RotateCw />
+          </Button>
+        ) : null}
+      </div>
+      {d.status === 'downloading' && (
+        <div className="grid gap-1">
+          <Progress value={percent} />
+          <p className="text-xs text-muted-foreground">
+            {formatBytes(d.downloaded_bytes)} of {formatBytes(d.size)} · {percent}%
+          </p>
+        </div>
+      )}
+      {d.status === 'done' && d.path && <p className="truncate text-xs text-muted-foreground" title={d.path}>{d.path}</p>}
+      {d.error && <p className="text-xs text-destructive">{d.error}</p>}
+    </li>
+  )
+}
