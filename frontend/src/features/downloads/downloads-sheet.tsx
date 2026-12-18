@@ -8,7 +8,14 @@ import { Progress } from '@/components/ui/progress'
 import { ScrollArea } from '@/components/ui/scroll-area'
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger } from '@/components/ui/sheet'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
-import { isActive, useCancelDownload, useDownloads, useStartDownload } from '@/features/downloads/api'
+import {
+  isActive,
+  useActiveDownloads,
+  useCancelDownload,
+  useDownloadEvents,
+  useDownloadHistory,
+  useStartDownload,
+} from '@/features/downloads/api'
 import { formatBytes, formatDate } from '@/lib/format'
 import type { Download } from '@/lib/types'
 
@@ -21,9 +28,8 @@ const STATUS_VARIANT = {
 } as const
 
 export function DownloadsSheet() {
-  const { data = [] } = useDownloads()
-  const active = data.filter(isActive)
-  const history = data.filter((d) => !isActive(d))
+  useDownloadEvents()
+  const { data: active = [] } = useActiveDownloads()
 
   return (
     <Sheet>
@@ -41,18 +47,24 @@ export function DownloadsSheet() {
         <Tabs defaultValue="active" className="min-h-0 flex-1 px-4 pb-4">
           <TabsList className="w-full">
             <TabsTrigger value="active">In progress ({active.length})</TabsTrigger>
-            <TabsTrigger value="history">History ({history.length})</TabsTrigger>
+            <TabsTrigger value="history">History</TabsTrigger>
           </TabsList>
           <TabsContent value="active" className="min-h-0">
             <DownloadList items={active} empty="Nothing downloading" />
           </TabsContent>
           <TabsContent value="history" className="min-h-0">
-            <DownloadList items={history} empty="No past downloads" />
+            <HistoryList />
           </TabsContent>
         </Tabs>
       </SheetContent>
     </Sheet>
   )
+}
+
+/** Mounted only while its tab is open, so history is fetched on demand. */
+function HistoryList() {
+  const { data = [] } = useDownloadHistory()
+  return <DownloadList items={data} empty="No past downloads" />
 }
 
 function DownloadList({ items, empty }: { items: Download[]; empty: string }) {
@@ -107,7 +119,9 @@ function DownloadRow({ download: d }: { download: Download }) {
         </div>
       )}
       {d.status === 'done' && d.path && <p className="truncate text-xs text-muted-foreground" title={d.path}>{d.path}</p>}
-      {d.error && <p className="text-xs text-destructive">{d.error}</p>}
+      {d.error && (
+        <p className={isActive(d) ? 'text-xs text-amber-400' : 'text-xs text-destructive'}>{d.error}</p>
+      )}
     </li>
   )
 }

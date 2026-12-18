@@ -28,7 +28,8 @@ class TelegramManager:
             creds = await settings.telegram_credentials(db)
             session = await settings.get_value(db, settings.TG_SESSION)
         if creds:
-            self.client = TelegramClient(StringSession(session), *creds)
+            # more patient than the defaults: big files hit slow Telegram data centres
+            self.client = TelegramClient(StringSession(session), *creds, request_retries=10, retry_delay=2)
             try:
                 await self.client.connect()
             except OSError as e:  # keep the app up; Telethon reconnects on the next request

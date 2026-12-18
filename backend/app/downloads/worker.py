@@ -15,6 +15,14 @@ from app.telegram import service as tg_service
 
 log = logging.getLogger(__name__)
 
+RETRIES = 5
+RETRY_DELAYS = (5, 15, 30, 60)  # seconds to wait before attempts 2..5
+CHUNK = 512 * 1024  # Telegram's download request size; resume offsets are aligned to it
+
+
+class MessageGone(Exception):
+    """The Telegram message was deleted: retrying cannot help."""
+
 
 def unique_path(path: Path) -> Path:
     """path, or 'name (n).ext' when that file already exists."""
@@ -43,6 +51,7 @@ async def refresh_jellyfin() -> None:
 class DownloadWorker:
     def __init__(self) -> None:
         self.progress: dict[int, int] = {}  # live bytes for rows being downloaded (not written to DB)
+        self.version = 0  # bumped on every change; the events stream pushes only when it moves
         self._running: dict[int, asyncio.Task] = {}
         self._loops: list[asyncio.Task] = []
         self._wake = asyncio.Event()
@@ -60,7 +69,13 @@ class DownloadWorker:
         await asyncio.gather(*self._loops, *self._running.values(), return_exceptions=True)
 
     def notify(self) -> None:
+        """Something changed (new/cancelled row): wake idle loops and tell listeners."""
+        self.version += 1
         self._wake.set()
+
+    def _set_progress(self, download_id: int, done: int) -> None:
+        self.progress[download_id] = done
+        self.version += 1
 
     def cancel(self, download_id: int) -> bool:
         task = self._running.get(download_id)
@@ -99,6 +114,7 @@ class DownloadWorker:
                 return None
             row.status = DOWNLOADING
             await db.commit()
+            self.version += 1
             return row.id
 
     async def process(self, download_id: int) -> None:
@@ -106,34 +122,60 @@ class DownloadWorker:
             row = await db.get(Download, download_id)
             part: Path | None = None
             try:
-                msg = await tg_service.get_message(row.chat_id, row.message_id)
-                if msg is None:
-                    raise RuntimeError("Message no longer exists on Telegram")
                 folder = resolve_in_media_root(row.folder)
                 folder.mkdir(parents=True, exist_ok=True)
                 final = unique_path(folder / row.file_name)
-                part = final.with_name(final.name + ".part")
-                await msg.download_media(
-                    file=str(part),
-                    progress_callback=lambda done, _total: self.progress.__setitem__(download_id, done),
-                )
+                part = final.with_name(final.name + ".part")  # same name on retry, so it resumes
+                for attempt in range(1, RETRIES + 1):
+                    try:
+                        msg = await tg_service.get_message(row.chat_id, row.message_id)  # fresh file reference
+                        if msg is None:
+                            raise MessageGone("Message no longer exists on Telegram")
+                        await self._fetch(download_id, msg, part)
+                        break
+                    except (MessageGone, asyncio.CancelledError):
+                        raise
+                    except Exception as e:  # Telegram timeouts, dropped connections: wait, then resume
+                        if attempt == RETRIES:
+                            raise
+                        log.warning("Download %s attempt %s failed: %s", download_id, attempt, e)
+                        row.error = f"Retrying ({attempt}/{RETRIES - 1}): {e}"[:500]
+                        await db.commit()
+                        self.version += 1
+                        await asyncio.sleep(RETRY_DELAYS[attempt - 1])
                 part.rename(final)
                 row.status, row.path, row.downloaded_bytes, row.error = DONE, str(final), row.size, None
             except asyncio.CancelledError:
+                if self._stopping:
+                    raise  # app shutdown: keep .part; row stays 'downloading', requeued and resumed on next start
                 if part:
                     part.unlink(missing_ok=True)
-                if self._stopping:
-                    raise  # app shutdown: row stays 'downloading' and is requeued on next start
-                row.status = CANCELLED
+                row.status, row.error = CANCELLED, None
             except Exception as e:
                 log.exception("Download %s failed", download_id)
-                if part:
-                    part.unlink(missing_ok=True)
+                if part and isinstance(e, MessageGone):
+                    part.unlink(missing_ok=True)  # otherwise keep it: Retry resumes from it
                 row.status, row.error = FAILED, str(e)[:500] or e.__class__.__name__
             row.finished_at = utcnow()
             await db.commit()
+            self.version += 1
         if row.status == DONE:
             await refresh_jellyfin()
+
+    async def _fetch(self, download_id: int, msg, part: Path) -> None:
+        """Download msg into part, continuing from the bytes part already holds."""
+        if not msg.document:  # photos are small: plain download, no resume
+            await msg.download_media(file=str(part), progress_callback=lambda done, _t: self._set_progress(download_id, done))
+            return
+        offset = part.stat().st_size // CHUNK * CHUNK if part.exists() else 0  # Telegram wants aligned offsets
+        with part.open("r+b" if offset else "wb") as f:
+            f.truncate(offset)
+            f.seek(offset)
+            self._set_progress(download_id, offset)
+            async for chunk in msg.client.iter_download(msg.media, offset=offset, file_size=msg.file.size):
+                f.write(chunk)
+                offset += len(chunk)
+                self._set_progress(download_id, offset)
 
 
 worker = DownloadWorker()

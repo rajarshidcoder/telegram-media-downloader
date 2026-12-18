@@ -11,11 +11,13 @@ export function MediaGrid({
   items,
   loading,
   skeletons,
+  emptyHint,
   onSelect,
 }: {
   items: MediaItem[] | undefined
   loading: boolean
   skeletons: number
+  emptyHint?: string
   onSelect: (item: MediaItem) => void
 }) {
   if (loading) {
@@ -28,7 +30,11 @@ export function MediaGrid({
     )
   }
   if (!items?.length) {
-    return <EmptyState icon={ImageOff} title="No media found" />
+    return (
+      <EmptyState icon={ImageOff} title="No media found">
+        {emptyHint}
+      </EmptyState>
+    )
   }
   return (
     <div className={GRID}>

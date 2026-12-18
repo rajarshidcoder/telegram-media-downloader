@@ -12,6 +12,8 @@ from app.settings.service import resolve_in_media_root
 
 
 class FakeMessage:
+    document = None  # photo-style message: plain download_media path
+
     def __init__(self, error: Exception | None = None):
         self.error = error
 
@@ -63,8 +65,9 @@ async def test_download_completes_without_overwriting(db, monkeypatch):
 
 
 @pytest.mark.asyncio
-async def test_failed_download_is_marked_and_cleaned_up(db, monkeypatch):
+async def test_failed_download_is_marked_after_retries(db, monkeypatch):
     use_message(monkeypatch, FakeMessage(error=ConnectionError("network down")))
+    monkeypatch.setattr(worker_module, "RETRY_DELAYS", (0, 0, 0, 0))
     w = DownloadWorker()
     download_id = await add_download(3)
 
@@ -72,7 +75,7 @@ async def test_failed_download_is_marked_and_cleaned_up(db, monkeypatch):
 
     row = await get(download_id)
     assert row.status == FAILED and "network down" in row.error
-    assert not list(resolve_in_media_root("videos").glob("*.part"))
+    assert list(resolve_in_media_root("videos").glob("*.part"))  # kept so a manual Retry resumes
 
 
 @pytest.mark.asyncio
@@ -103,3 +106,29 @@ async def test_download_endpoint_queues_into_current_folder(make_client, monkeyp
     assert first.status_code == 202
     assert first.json()["folder"] == "videos" and first.json()["file_name"] == "4143.mp4"
     assert again.json()["id"] == first.json()["id"]  # no duplicate while queued
+
+
+@pytest.mark.asyncio
+async def test_download_resumes_after_telegram_failure(db, monkeypatch):
+    data = bytes(range(256)) * (3 * worker_module.CHUNK // 256) + b"tail"
+    calls = []
+
+    async def iter_download(_media, offset, file_size):
+        calls.append(offset)
+        for i in range(offset, len(data), worker_module.CHUNK):
+            if len(calls) == 1 and i >= 2 * worker_module.CHUNK:
+                raise ValueError("Request was unsuccessful 6 time(s)")
+            yield data[i : i + worker_module.CHUNK]
+
+    msg = SimpleNamespace(document=True, media=None, file=SimpleNamespace(size=len(data)),
+                          client=SimpleNamespace(iter_download=iter_download))
+    use_message(monkeypatch, msg)
+    monkeypatch.setattr(worker_module, "RETRY_DELAYS", (0, 0, 0, 0))
+    w = DownloadWorker()
+    download_id = await add_download(5)
+
+    await w.process(await w._claim())
+
+    row = await get(download_id)
+    assert row.status == DONE and Path(row.path).read_bytes() == data
+    assert calls == [0, 2 * worker_module.CHUNK]  # second attempt resumed, did not restart

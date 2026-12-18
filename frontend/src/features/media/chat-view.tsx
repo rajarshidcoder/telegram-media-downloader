@@ -41,6 +41,8 @@ function ChatView({ chatId }: { chatId: number }) {
     limit: searching ? PAGE_SIZE : RECENT,
   })
 
+  const hasNext = searching && media.data?.next_offset_id != null
+
   const resetPaging = () => {
     setCursors([0])
     setPage(0)
@@ -65,7 +67,7 @@ function ChatView({ chatId }: { chatId: number }) {
         <div className="relative min-w-60 flex-1">
           <Search className="absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
           <Input
-            placeholder="Search media by keyword"
+            placeholder="Search file names and captions, e.g. doom"
             value={input}
             onChange={(e) => setInput(e.target.value)}
             className="pl-8"
@@ -110,11 +112,12 @@ function ChatView({ chatId }: { chatId: number }) {
         items={media.data?.items}
         loading={media.isLoading || (media.isPlaceholderData && media.isFetching)}
         skeletons={searching ? 8 : RECENT}
+        emptyHint={hasNext ? 'Nothing in this batch of messages. Use Next to search older ones.' : undefined}
         onSelect={setSelected}
       />
-      {searching && (media.data?.items.length || page > 0) ? (
-        <Pager page={page} hasNext={media.data?.next_offset_id != null} onPrev={() => setPage((p) => p - 1)} onNext={next} />
-      ) : null}
+      {searching && (hasNext || page > 0) && (
+        <Pager page={page} hasNext={hasNext} onPrev={() => setPage((p) => p - 1)} onNext={next} />
+      )}
 
       <MediaDialog item={selected} onClose={() => setSelected(null)} />
     </div>
