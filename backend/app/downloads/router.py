@@ -63,7 +63,10 @@ async def create_download(body: DownloadIn, db: AsyncSession = Depends(get_db)):
         on_disk = row.status == DONE and row.path and Path(row.path).exists()
         if row.status in (QUEUED, DOWNLOADING) or on_disk:
             return _out(row)
-    else:
+
+    # Read everything from the DB before adding/changing the row: a query would autoflush a half-filled row.
+    folder = await download_dir(db)
+    if row is None:
         msg = await tg_service.get_message(body.chat_id, body.message_id)
         if msg is None:
             raise HTTPException(404, "Media not found")
@@ -71,12 +74,12 @@ async def create_download(body: DownloadIn, db: AsyncSession = Depends(get_db)):
         chat = await db.get(SelectedChat, body.chat_id)
         row = Download(
             chat_id=body.chat_id, message_id=body.message_id, chat_title=chat.title if chat else str(body.chat_id),
-            file_name=info["name"], size=info["size"], kind=info["kind"],
+            file_name=info["name"], size=info["size"], kind=info["kind"], folder=folder,
         )
         db.add(row)
     # new, failed, cancelled or deleted-from-disk: (re)queue into the current download folder
     row.status, row.error, row.path, row.downloaded_bytes, row.finished_at = QUEUED, None, None, 0, None
-    row.folder = await download_dir(db)
+    row.folder = folder
     await db.commit()
     worker.notify()
     return _out(row)

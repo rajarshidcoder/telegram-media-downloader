@@ -1,4 +1,6 @@
+from datetime import UTC, datetime
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -83,3 +85,21 @@ async def test_interrupted_downloads_are_requeued(db):
 def test_download_folder_cannot_escape_media_root():
     with pytest.raises(ValueError):
         resolve_in_media_root("../../etc")
+
+
+@pytest.mark.asyncio
+async def test_download_endpoint_queues_into_current_folder(make_client, monkeypatch):
+    msg = SimpleNamespace(
+        id=4143, date=datetime.now(UTC), message="", photo=None, video=True, audio=None, voice=None,
+        file=SimpleNamespace(name=None, ext=".mp4", size=3350499, mime_type="video/mp4", duration=8.4),
+    )
+    use_message(monkeypatch, msg)
+    client = make_client()
+    await client.post("/api/auth/login", json={"password": "admin-secret"})
+
+    first = await client.post("/api/downloads", json={"chat_id": 5639213945, "message_id": 4143})
+    again = await client.post("/api/downloads", json={"chat_id": 5639213945, "message_id": 4143})
+
+    assert first.status_code == 202
+    assert first.json()["folder"] == "videos" and first.json()["file_name"] == "4143.mp4"
+    assert again.json()["id"] == first.json()["id"]  # no duplicate while queued

@@ -19,8 +19,8 @@ browser → web (nginx + React) → api (FastAPI + Telethon + download worker) �
 
 ```bash
 ssh ubuntu@<vm>
-git clone <this repo> ~/telemedia      # private repo: add a deploy key on the VM first
-cd ~/telemedia
+git clone <this repo> ~/telegram-media-downloader
+cd ~/telegram-media-downloader
 mkdir -p media/videos                  # owned by ubuntu (uid 1001), not root
 cp .env.example .env && nano .env      # set ADMIN_PASSWORD, POSTGRES_PASSWORD, PUID/PGID (`id -u`/`id -g`)
 docker compose up -d --build
